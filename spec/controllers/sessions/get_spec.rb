@@ -3,7 +3,9 @@ RSpec.describe 'GET /sessions/:id' do
     Modusynth::Controllers::Sessions
   end
 
-  let!(:account) { create(:account) }
+  let!(:scope) { create(:scope, label: 'tests::scope' ) }
+  let!(:group) { create(:group, scopes: [ scope ]) }
+  let!(:account) { create(:account, groups: [ group ]) }
   let!(:session) { create(:session, account: account) }
 
   describe 'Nominal case' do
@@ -21,7 +23,10 @@ RSpec.describe 'GET /sessions/:id' do
           id: account.id.to_s,
           username: account.username,
           email: account.email
-        }
+        },
+        rights: [
+          { label: 'tests::scope' }
+        ]
       )
     end
   end

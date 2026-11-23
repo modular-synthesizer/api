@@ -10,7 +10,7 @@ module Modusynth
       end
 
       api_route 'get', '/:id', ownership: true do
-        rights = Modusynth::Services::Permissions::Rights.instance.for_session(@session).map(&:label).uniq
+        rights = Modusynth::Services::Permissions::Rights.instance.for_session(@session)
         render_json 'sessions/_session.json', session: @resource, rights:
       end
 
