@@ -21,7 +21,9 @@ module Modusynth
       #
       # @return [Modusynth::Models::Session] the authentication session for the
       #   user currently making the request.
-      def authenticate(payload)
+      def authenticate(payload, authorization = nil)
+        return authenticate_identity(authorization) if bearer?(authorization)
+
         raise Modusynth::Exceptions.required :auth_token unless payload.key? :auth_token
 
         # The :find_or_fail method will raise not found errors if needed.
@@ -32,6 +34,32 @@ module Modusynth
         session
       end
 
+      # Authenticates a request carrying an identity access token (`Authorization: Bearer
+      # <JWT>`), which takes precedence over any `auth_token`. The account is the local
+      # projection of the identity account, created on its first request.
+      #
+      # @raise [Modusynth::Exceptions::Unauthorized] if the token is not a valid access token.
+      # @return [Modusynth::Services::Identity::Session] the caller.
+      def authenticate_identity(authorization)
+        claims = Modusynth::Services::Identity::AccessTokens.instance.verify(bearer_token(authorization))
+        raise Modusynth::Exceptions::Unauthorized.new('authorization', 'invalid') if claims.nil?
+
+        account = Modusynth::Services::Accounts.instance.from_identity(
+          sub: claims['sub'], username: claims['username']
+        )
+        Modusynth::Services::Identity::Session.new(
+          account:, permissions: claims['permissions'], sid: claims['sid']
+        )
+      end
+
+      def bearer?(authorization)
+        authorization.to_s.match?(/\ABearer\s+\S+/i)
+      end
+
+      def bearer_token(authorization)
+        authorization.to_s.sub(/\ABearer\s+/i, '').strip
+      end
+
       # Raises an error if the user is not an administrator. It is used to
       # forbid normal users to access routes such as blueprints or parameters
       # management so that they don't modify the application's data.
@@ -39,10 +67,19 @@ module Modusynth
       # @param session [Modusynth::Models::Session] the session makind the request.
       # @raise [Modusynth::Exceptions::Forbidden] if the user is not admin.
       def check_privileges(session)
+        raise Modusynth::Exceptions::Forbidden.new('authorization', 'forbidden') if identity?(session)
         raise Modusynth::Exceptions.forbidden unless session.account.admin
       end
 
+      # Raises an error if the caller lacks the right `label`: an identity caller needs the
+      # matching permission in its access token, any other one a group granting the right.
       def check_rights(session, label)
+        if identity?(session)
+          return if ::IdentityRights.granted?(session.permissions, label)
+
+          raise Modusynth::Exceptions::Forbidden.new('authorization', 'forbidden')
+        end
+
         rights = Modusynth::Models::Permissions::Right.where(
           :group_ids.in => session.account.group_ids, label:
         )
@@ -73,7 +110,8 @@ module Modusynth
         # Ownership cannot be checked if the model does not respond to :account.
         return unless resource.respond_to? :account
 
-        return resource if session.account.admin
+        # Identity callers never bypass ownership: administrators get no special access here.
+        return resource if !identity?(session) && session.account.admin
 
         raise Modusynth::Exceptions.forbidden if resource.account != session.account
 
@@ -82,6 +120,10 @@ module Modusynth
 
       def sessions
         Modusynth::Services::Sessions.instance
+      end
+
+      def identity?(session)
+        session.respond_to?(:identity?) && session.identity?
       end
     end
   end

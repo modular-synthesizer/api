@@ -17,6 +17,10 @@ module Modusynth
         end
 
         def has_right session: nil, right: ''
+          if session.respond_to?(:identity?) && session.identity?
+            return ::IdentityRights.granted?(session.permissions, right)
+          end
+
           for_session(session).map(&:label).include?(right)
         end
 

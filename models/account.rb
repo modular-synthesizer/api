@@ -17,6 +17,15 @@ module Modusynth
       field :email, type: String
 
       field :admin, type: Boolean, default: false
+
+      # @!attribute [rw] identity_sub
+      #   @return [String, nil] the id of the account in the identity service (the `sub` of its
+      #     access tokens). Set on the projection created at its first request, or on a former
+      #     account linked to it by email. Such an account is managed by identity: none of the
+      #     validations below apply to it.
+      field :identity_sub, type: String
+
+      index({ identity_sub: 1 }, { unique: true, sparse: true })
       # @!attributes [rw] jwt_secret
       #   @return [String] the JWT secret salt for the session tokens of this user. SHOULD not be reset often.
       field :jwt_secret, type: String, default: -> { SecureRandom.uuid }
@@ -36,32 +45,34 @@ module Modusynth
                               class_name: '::Modusynth::Models::Permissions::Group',
                               inverse_of: :accounts
 
-      validates :username,
-                presence: { message: 'required' },
-                length: { minimum: 5, message: 'length', if: :username? },
-                uniqueness: { message: 'uniq', if: :username? }
+      with_options unless: :identity_sub? do
+        validates :username,
+                  presence: { message: 'required' },
+                  length: { minimum: 5, message: 'length', if: :username? },
+                  uniqueness: { message: 'uniq', if: :username? }
 
-      validates :email,
-                presence: { message: 'required' },
-                uniqueness: { message: 'uniq', if: :email? },
-                format: {
-                  with: /
-                    \A([a-zA-Z0-9_\-.]+)
-                    @
-                    ((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.)
-                    |
-                    (([a-zA-Z0-9\-]+\.)+))([a-zA-Z]{2,6}|[0-9]{1,3})(\]?)\Z
-                  /x,
-                  message: 'format',
-                  if: :email?
-                }
+        validates :email,
+                  presence: { message: 'required' },
+                  uniqueness: { message: 'uniq', if: :email? },
+                  format: {
+                    with: /
+                      \A([a-zA-Z0-9_\-.]+)
+                      @
+                      ((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.)
+                      |
+                      (([a-zA-Z0-9\-]+\.)+))([a-zA-Z]{2,6}|[0-9]{1,3})(\]?)\Z
+                    /x,
+                    message: 'format',
+                    if: :email?
+                  }
 
-      validates :password,
-                presence: { message: 'required', if: -> { !persisted? || password_digest_changed? } },
-                confirmation: { message: 'confirmation', if: :password_digest_changed? }
+        validates :password,
+                  presence: { message: 'required', if: -> { !persisted? || password_digest_changed? } },
+                  confirmation: { message: 'confirmation', if: :password_digest_changed? }
 
-      validates :password_confirmation,
-                presence: { message: 'required', if: :password_digest_changed? }
+        validates :password_confirmation,
+                  presence: { message: 'required', if: :password_digest_changed? }
+      end
 
       def account=(account); end
 

@@ -12,7 +12,9 @@ module Modusynth
         content_type :json
         headers({
                   'Access-Control-Allow-Origin' => '*',
-                  'Access-Control-Allow-Methods' => '*'
+                  'Access-Control-Allow-Methods' => '*',
+                  # Browsers only send `Authorization` cross-origin if the preflight allows it.
+                  'Access-Control-Allow-Headers' => 'Authorization, Content-Type'
                 })
       end
 
@@ -46,6 +48,11 @@ module Modusynth
 
       error Modusynth::Exceptions::Unknown do |exception|
         halt 404, { key: exception.key, message: exception.error }.to_json
+      end
+
+      error Modusynth::Exceptions::Unauthorized do |exception|
+        headers 'WWW-Authenticate' => 'Bearer error="invalid_token"'
+        halt 401, { key: exception.key, message: exception.error }.to_json
       end
 
       error Modusynth::Exceptions::Forbidden do |exception|

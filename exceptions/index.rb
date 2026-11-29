@@ -7,6 +7,7 @@ module Modusynth
     autoload :Forbidden, './exceptions/forbidden'
     autoload :Service, './exceptions/service'
     autoload :ServiceWithoutModel, './exceptions/service_without_model'
+    autoload :Unauthorized, './exceptions/unauthorized'
     autoload :Unknown, './exceptions/unknown'
     autoload :Validation, './exceptions/validation'
 
