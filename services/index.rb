@@ -6,6 +6,7 @@ module Modusynth
     autoload :Categories, './services/categories'
     autoload :Concerns, './services/concerns/index'
     autoload :Generators, './services/generators'
+    autoload :Identity, './services/identity/index'
     autoload :Initialization, './services/initialization'
     autoload :Links, './services/links'
     autoload :Memberships, './services/memberships'
@@ -16,7 +17,6 @@ module Modusynth
     autoload :Ports, './services/ports'
     autoload :Sessions, './services/sessions'
     autoload :Synthesizers, './services/synthesizers'
-    autoload :Blueprints, './services/blueprints/index'
     autoload :Blueprints, './services/blueprints/index'
   end
 end

@@ -13,6 +13,15 @@ module Modusynth
         model.new(username:, email:, password:, password_confirmation:)
       end
 
+      # The local projection of an identity account: found by its `sub`, created on its first
+      # request, and its username kept in line with the one in the access token. Identity owns
+      # the username; this copy only serves display and search.
+      def from_identity(sub:, username:)
+        account = model.find_by(identity_sub: sub) || create_projection(sub:, username:)
+        account.set(username:) if account.username != username
+        account
+      end
+
       def authenticate(username, password)
         account = find_or_fail_username username
         raise Modusynth::Exceptions.required 'password' if password.nil?
@@ -24,7 +33,8 @@ module Modusynth
       def find_or_fail_username(username)
         raise Modusynth::Exceptions.required 'username' if username.nil?
 
-        account = model.where(username: username).first
+        # Only accounts with a password can sign in here: identity projections have none.
+        account = model.where(username: username, :password_digest.ne => nil).first
         raise Modusynth::Exceptions.unknown 'username' if account.nil?
 
         account
@@ -45,6 +55,18 @@ module Modusynth
 
       def model
         Modusynth::Models::Account
+      end
+
+      private
+
+      # Two first requests of the same account may race: the unique index on `identity_sub`
+      # lets one insert win, and the other reads it.
+      def create_projection(sub:, username:)
+        model.create!(identity_sub: sub, username:)
+      rescue Mongo::Error::OperationFailure => e
+        raise unless e.code == 11_000
+
+        model.find_by(identity_sub: sub)
       end
     end
   end

@@ -15,7 +15,7 @@ module Modusynth
 
         send verb, path do
           if options[:authenticated]
-            @session = auth_service.authenticate(symbolized_params)
+            @session = auth_service.authenticate(symbolized_params, request.env['HTTP_AUTHORIZATION'])
             auth_service.check_privileges(@session) if options[:admin]
             auth_service.check_rights(@session, options[:right]) if options.key? :right
             if options[:ownership] == true && respond_to?(:service)

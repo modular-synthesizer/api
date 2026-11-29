@@ -9,6 +9,8 @@ module Modusynth
       # If it creates an application, it then updates the secret of the current environment
       # by storing its public and private keys in the corresponding secret.
       def run
+        # Idempotent: creates the declared indexes that are missing (the unique `identity_sub`).
+        Modusynth::Models::Account.create_indexes
         puts 'Searching for an administrator account'
         if Modusynth::Models::Account.where(admin: true).to_a.empty?
           puts 'No administrator found. Creating a first account with random password.'
