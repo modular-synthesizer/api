@@ -67,10 +67,19 @@ module Modusynth
       # @param session [Modusynth::Models::Session] the session makind the request.
       # @raise [Modusynth::Exceptions::Forbidden] if the user is not admin.
       def check_privileges(session)
+        raise Modusynth::Exceptions::Forbidden.new('authorization', 'forbidden') if identity?(session)
         raise Modusynth::Exceptions.forbidden unless session.account.admin
       end
 
+      # Raises an error if the caller lacks the right `label`: an identity caller needs the
+      # matching permission in its access token, any other one a group granting the right.
       def check_rights(session, label)
+        if identity?(session)
+          return if ::IdentityRights.granted?(session.permissions, label)
+
+          raise Modusynth::Exceptions::Forbidden.new('authorization', 'forbidden')
+        end
+
         rights = Modusynth::Models::Permissions::Right.where(
           :group_ids.in => session.account.group_ids, label:
         )
