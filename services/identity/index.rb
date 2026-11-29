@@ -6,6 +6,7 @@ module Modusynth
     module Identity
       autoload :AccessTokens, './services/identity/access_tokens'
       autoload :Jwks, './services/identity/jwks'
+      autoload :Linker, './services/identity/linker'
       autoload :Session, './services/identity/session'
     end
   end
