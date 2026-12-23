@@ -28,11 +28,7 @@ module Modusynth
         instance
       end
 
-      def update synthesizer, **payload
-        session = Modusynth::Services::Sessions.instance.find_or_fail(
-          id: payload[:auth_token],
-          field: 'auth_token'
-        )
+      def update synthesizer, session:, **payload
         if synthesizer.creator.account.id == session.account.id
           synthesizer.update(**payload.slice(:name, :racks, :slots, :voices, :sample_rate))
           return synthesizer unless synthesizer.valid?

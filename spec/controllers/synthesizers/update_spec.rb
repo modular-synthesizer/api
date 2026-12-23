@@ -247,6 +247,80 @@ RSpec.describe 'PUT /:id' do
     end
   end
 
+  describe 'With an identity access token' do
+    let(:token) { identity_token(sub: 'sub-creator', username: 'Ada', permissions: ['synthesizers:write']) }
+    let(:guest_token) { identity_token(sub: 'sub-guest', username: 'Bob', permissions: ['synthesizers:write']) }
+    let!(:creator) { Modusynth::Services::Accounts.instance.from_identity(sub: 'sub-creator', username: 'Ada') }
+    let!(:guest) { Modusynth::Services::Accounts.instance.from_identity(sub: 'sub-guest', username: 'Bob') }
+    let!(:identity_synthesizer) do
+      Modusynth::Services::Synthesizers.instance.create(account: creator, name: 'identity synth')
+    end
+    let!(:creator_membership) { identity_synthesizer.creator }
+    let!(:guest_membership) do
+      Modusynth::Models::Social::Membership.create!(
+        account: guest, synthesizer: identity_synthesizer, enum_type: 'write'
+      )
+    end
+
+    describe 'When the creator updates the synthesizer' do
+      before do
+        put "/#{identity_synthesizer.id}", { name: 'new name', x: 100, y: 200, scale: 2 }, bearer(token)
+      end
+      it 'Returns a 200 (OK) status code' do
+        expect(last_response.status).to be 200
+      end
+      it 'Returns the correct body' do
+        expect(last_response.body).to include_json(name: 'new name', x: 100, y: 200, scale: 2.0)
+      end
+      it 'Has updated the name' do
+        expect(identity_synthesizer.reload.name).to eq 'new name'
+      end
+      it 'Has updated the position and scale of the creator' do
+        expect(creator_membership.reload).to have_attributes(x: 100, y: 200, scale: 2.0)
+      end
+      it 'Has not moved the guest' do
+        expect(guest_membership.reload).to have_attributes(x: 0, y: 0, scale: 1.0)
+      end
+    end
+
+    describe 'When a guest updates the synthesizer' do
+      before do
+        put "/#{identity_synthesizer.id}", { name: 'new name', x: 100, y: 200, scale: 2 }, bearer(guest_token)
+      end
+      it 'Returns a 200 (OK) status code' do
+        expect(last_response.status).to be 200
+      end
+      it 'Has not updated the name' do
+        expect(identity_synthesizer.reload.name).to eq 'identity synth'
+      end
+      it 'Has updated the position and scale of the guest' do
+        expect(guest_membership.reload).to have_attributes(x: 100, y: 200, scale: 2.0)
+      end
+      it 'Has not moved the creator' do
+        expect(creator_membership.reload).to have_attributes(x: 0, y: 0, scale: 1.0)
+      end
+    end
+
+    describe 'When the guest sends the auth_token and the session of the creator' do
+      let!(:creator_session) { create(:session, account: creator) }
+
+      before do
+        payload = { name: 'new name', x: 100, auth_token: creator_session.token, session: creator_session.id.to_s }
+        put "/#{identity_synthesizer.id}", payload, bearer(guest_token)
+      end
+      it 'Returns a 200 (OK) status code' do
+        expect(last_response.status).to be 200
+      end
+      it 'Has not updated the name' do
+        expect(identity_synthesizer.reload.name).to eq 'identity synth'
+      end
+      it 'Has moved the guest, and not the creator' do
+        expect(guest_membership.reload.x).to be 100
+        expect(creator_membership.reload.x).to be 0
+      end
+    end
+  end
+
   include_examples 'authentication', 'put', '/id'
   include_examples 'scopes', 'put', '/id'
 end

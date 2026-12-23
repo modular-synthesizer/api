@@ -15,7 +15,7 @@ module Modusynth
       end
 
       api_route 'put', '/:id', right: ::Rights::SYNTHESIZERS_WRITE do
-        synthesizer = service.find_and_update(**symbolized_params)
+        synthesizer = service.find_and_update(**symbolized_params, session:)
         membership = synthesizer.creator
         render_json 'synthesizers/_synthesizer.json', membership:
       end
