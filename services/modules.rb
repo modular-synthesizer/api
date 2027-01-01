@@ -6,18 +6,14 @@ module Modusynth
     class Modules < Modusynth::Services::Base
       include Singleton
 
-      def build synthesizer_id: nil, blueprint_id: nil, slot: 0, rack: 0, **_
+      def build synthesizer_id: nil, blueprint_id: nil, rack: nil, slot: nil, **_
         synthesizer = Modusynth::Services::Synthesizers.instance.find_or_fail(
           id: synthesizer_id,
           field: 'synthesizer_id'
         )
         blueprint = Modusynth::Services::Blueprints::Find.instance.find_by_ids(ids: [blueprint_id]).first
-        instance = model.new(
-          synthesizer:,
-          blueprint:,
-          slot:,
-          rack:
-        )
+        slot = next_available_slot(synthesizer:, slots: blueprint.slots) if slot.nil? && rack.nil?
+        instance = model.new(synthesizer:, blueprint:, rack: rack || 0, slot: slot || 0)
         instance.parameters = create_parameters_from(blueprint.parameters, instance)
         instance.ports = create_ports_from(blueprint.ports, instance)
         instance
@@ -99,6 +95,18 @@ module Modusynth
                .where(synthesizer_id:)
                .to_a
         mods
+      end
+
+      private
+
+      # Finds the first slot of the rack 0 followed by enough free slots for a module of the given width.
+      def next_available_slot(synthesizer:, slots:)
+        obstacles = model.includes(:blueprint).where(synthesizer_id: synthesizer.id, rack: 0).sort_by(&:slot)
+        obstacles.reduce(0) do |candidate, obstacle|
+          break candidate if candidate + slots <= obstacle.slot
+
+          [candidate, obstacle.slot + obstacle.blueprint.slots].max
+        end
       end
     end
   end
