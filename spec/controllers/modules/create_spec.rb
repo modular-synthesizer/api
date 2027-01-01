@@ -5,9 +5,9 @@ describe Modusynth::Controllers::Modules do
 
   let!(:account) { create(:random_admin) }
   let!(:session) { create(:session, account: account) }
+  let!(:synth) { Modusynth::Services::Synthesizers.instance.create(account:, name: 'test synth') }
 
   describe 'POST /' do
-    let!(:synth) { create(:synthesizer) }
     let!(:blueprint) { create(:VCA) }
 
     describe 'Nominal case' do
@@ -126,7 +126,74 @@ describe Modusynth::Controllers::Modules do
         expect(last_response.body).to include_json(rack: 0, slot: 4)
       end
     end
+    describe 'Alternative case' do
+      describe 'The module is created by another user with the write permission' do
+        let!(:guest) { create(:random_admin) }
+        let!(:guest_session) { create(:session, account: guest) }
+        let!(:membership) { create(:membership, account: guest, synthesizer: synth, enum_type: 'write') }
+
+        before do
+          payload = {
+            synthesizer_id: synth.id.to_s,
+            blueprint_id: blueprint.id.to_s,
+            auth_token: guest_session.token
+          }
+          post '/', payload.to_json
+        end
+
+        it 'Returns a 201 (Created) status code' do
+          expect(last_response.status).to be 201
+        end
+      end
+    end
     describe 'Error case' do
+      describe 'The module is created by another user with the read permission' do
+        let!(:guest) { create(:random_admin) }
+        let!(:guest_session) { create(:session, account: guest) }
+        let!(:membership) { create(:membership, account: guest, synthesizer: synth, enum_type: 'read') }
+
+        before do
+          payload = {
+            synthesizer_id: synth.id.to_s,
+            blueprint_id: blueprint.id.to_s,
+            auth_token: guest_session.token
+          }
+          post '/', payload.to_json
+        end
+
+        it 'Returns a 403 (Forbidden) status code' do
+          expect(last_response.status).to be 403
+        end
+        it 'Returns the correct body' do
+          expect(last_response.body).to include_json(key: 'authorization', message: 'forbidden')
+        end
+        it 'Has not created a module' do
+          expect(Modusynth::Models::Module.count).to be 0
+        end
+      end
+      describe 'The module is created by a user without a membership in the synthesizer' do
+        let!(:stranger) { create(:random_admin) }
+        let!(:stranger_session) { create(:session, account: stranger) }
+
+        before do
+          payload = {
+            synthesizer_id: synth.id.to_s,
+            blueprint_id: blueprint.id.to_s,
+            auth_token: stranger_session.token
+          }
+          post '/', payload.to_json
+        end
+
+        it 'Returns a 403 (Forbidden) status code' do
+          expect(last_response.status).to be 403
+        end
+        it 'Returns the correct body' do
+          expect(last_response.body).to include_json(key: 'authorization', message: 'forbidden')
+        end
+        it 'Has not created a module' do
+          expect(Modusynth::Models::Module.count).to be 0
+        end
+      end
       describe 'The synthesizer does not exist' do
         before { post '/', { synthesizer_id: 'unknown', auth_token: session.token }.to_json }
 

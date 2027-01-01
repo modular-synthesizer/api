@@ -6,11 +6,16 @@ module Modusynth
     class Modules < Modusynth::Services::Base
       include Singleton
 
-      def build synthesizer_id: nil, blueprint_id: nil, rack: nil, slot: nil, **_
+      # rubocop:disable Metrics/MethodLength
+      # rubocop:disable Metrics/ParameterLists
+      def build synthesizer_id: nil, blueprint_id: nil, rack: nil, slot: nil, session: nil, **_
         synthesizer = Modusynth::Services::Synthesizers.instance.find_or_fail(
           id: synthesizer_id,
           field: 'synthesizer_id'
         )
+        membership = Memberships.instance.find_by(synthesizer:, session:)
+        Modusynth::Exceptions.forbidden('authorization') if membership.nil? || membership.type_read?
+
         blueprint = Modusynth::Services::Blueprints::Find.instance.find_by_ids(ids: [blueprint_id]).first
         slot = next_available_slot(synthesizer:, slots: blueprint.slots) if slot.nil? && rack.nil?
         instance = model.new(synthesizer:, blueprint:, rack: rack || 0, slot: slot || 0)
@@ -18,12 +23,15 @@ module Modusynth
         instance.ports = create_ports_from(blueprint.ports, instance)
         instance
       end
+      # rubocop:enable Metrics/ParameterLists
+      # rubocop:enable Metrics/MethodLength
 
       def list(synthesizer_id:, **_)
         model
           .where(synthesizer_id:)
       end
 
+      # rubocop:disable Metrics/MethodLength
       def create_parameters_from(parameter_templates, mod)
         parameter_templates.map do |template|
           param = Modusynth::Models::Modules::Parameter.new(
@@ -41,6 +49,7 @@ module Modusynth
           param
         end
       end
+      # rubocop:enable Metrics/MethodLength
 
       def create_ports_from(port_templates, mod)
         port_templates.map do |template|
@@ -89,12 +98,11 @@ module Modusynth
       end
 
       # Finds the given modules by their respective IDs and
-      def eager_load(synthesizer_id: nil, **_) # rubocop:disable Metrics/MethodLength
-        mods = model
-               .includes(:parameters, :ports)
-               .where(synthesizer_id:)
-               .to_a
-        mods
+      def eager_load(synthesizer_id: nil, **_)
+        model
+          .includes(:parameters, :ports)
+          .where(synthesizer_id:)
+          .to_a
       end
 
       private
