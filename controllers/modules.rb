@@ -4,7 +4,7 @@ module Modusynth
   module Controllers
     class Modules < Modusynth::Controllers::Base
       api_route 'post', '/', right: ::Rights::SYNTHESIZERS_WRITE do
-        mod = service.create(**symbolized_params)
+        mod = service.create(**symbolized_params, session:)
         rendered = render_mod(mod)
         notifier.command(Commands.add_module(mod), mod.synthesizer.sessions, rendered)
         halt 201, rendered
