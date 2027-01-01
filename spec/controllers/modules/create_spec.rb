@@ -72,6 +72,60 @@ describe Modusynth::Controllers::Modules do
         end
       end
     end
+    describe 'Place of the created module' do
+      # The VCA is 3 slots wide.
+      def add_module(slot:, slots: 10, rack: 0, synthesizer: synth)
+        create(:module, synthesizer:, blueprint: create(:blueprint, slots:), slot:, rack:)
+      end
+
+      def create_module(**place)
+        payload = { synthesizer_id: synth.id.to_s, blueprint_id: blueprint.id.to_s, auth_token: session.token }
+        post '/', payload.merge(place).to_json
+      end
+
+      it 'Is the first slot of an empty synthesizer' do
+        create_module
+        expect(last_response.body).to include_json(rack: 0, slot: 0)
+      end
+      it 'Is right after the last module if there is no gap, whatever their order of creation' do
+        add_module(slot: 10)
+        add_module(slot: 0)
+        create_module
+        expect(last_response.body).to include_json(rack: 0, slot: 20)
+      end
+      it 'Is the first gap large enough, skipping a narrower one' do
+        add_module(slot: 0)
+        add_module(slot: 12)
+        add_module(slot: 25)
+        create_module
+        expect(last_response.body).to include_json(rack: 0, slot: 22)
+      end
+      it 'Ignores the modules of another rack' do
+        add_module(slot: 0, rack: 1)
+        create_module
+        expect(last_response.body).to include_json(rack: 0, slot: 0)
+      end
+      it 'Ignores the modules of another synthesizer' do
+        add_module(slot: 0, synthesizer: create(:synthesizer))
+        create_module
+        expect(last_response.body).to include_json(rack: 0, slot: 0)
+      end
+      it 'Is the requested place if the slot and the rack are given, even if it is taken' do
+        add_module(slot: 0, rack: 2)
+        create_module(slot: 4, rack: 2)
+        expect(last_response.body).to include_json(rack: 2, slot: 4)
+      end
+      it 'Is the first slot of the requested rack if only the rack is given' do
+        add_module(slot: 0)
+        create_module(rack: 1)
+        expect(last_response.body).to include_json(rack: 1, slot: 0)
+      end
+      it 'Is the requested slot of the first rack if only the slot is given' do
+        add_module(slot: 0)
+        create_module(slot: 4)
+        expect(last_response.body).to include_json(rack: 0, slot: 4)
+      end
+    end
     describe 'Error case' do
       describe 'The synthesizer does not exist' do
         before { post '/', { synthesizer_id: 'unknown', auth_token: session.token }.to_json }
